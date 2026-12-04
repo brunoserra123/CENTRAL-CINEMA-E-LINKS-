@@ -1,16 +1,53 @@
 {
   "format": 1,
-  "version": "1.1.1",
-  "notes": "Canal de atualizações da Central pelo GitHub.",
+  "version": "1.1.2",
+  "notes": "Novo botão Atualizar TV na Central para atualizar ou recarregar a tela do Raspberry Pi.",
   "files": {
     "painel_principal.py": {
-      "sha256": "1d267c3176c4fb7ac0493429a3b4250ea192a012004875beba6f4cefb0b55205",
+      "sha256": "c20519451e801d24e884fa7c878ec2d50a6a0b995fe7a630a960763ff4803dde",
       "bases": {
         "e7bffeba414565e9ebb47300df5a81d4a39c4f4862d9e117037db11b4c31c327": [
           [
+            0,
+            0,
+            "import sys\r\n\r\nif __name__ == \"__main__\" and sys.argv[1:2] == [\"--controle-tv\"]:\r\n    del sys.argv[1]\r\n    \"\"\"Abre o controle já instalado neste computador.\"\"\"\r\n    import hashlib\r\n    import runpy\r\n    import sys\r\n    from pathlib import Path\r\n\r\n\r\n    def abrir_controle_local():\r\n        nome = \"controle_tv.py\"\r\n        opcoes = [Path(sys.argv[0]).resolve().with_name(nome)]\r\n        projetos = Path.home() / \"Documents\" / \"Codex\"\r\n        opcoes.extend(projetos.glob(\"*/*/work/madrugada/\" + nome))\r\n        for arquivo in opcoes:\r\n            try:\r\n                dados = arquivo.read_bytes()\r\n            except OSError:\r\n                continue\r\n            if hashlib.sha256(dados).hexdigest() == \"d8edf93befbe401c8c6254851f0c227819990092fc1ad93e1b16089f03005e18\":\r\n                runpy.run_path(str(arquivo), run_name=\"__main__\")\r\n                return\r\n        print(\"Controle local da TV não encontrado neste computador. Abra este atalho no Dell da Central Master.\")\r\n        if \"--janela\" in sys.argv:\r\n            input(\"Pressione Enter para fechar.\")\r\n        sys.exit(1)\r\n\r\n\r\n    if __name__ == \"__main__\":\r\n        abrir_controle_local()\r\n\r\n"
+          ],
+          [
             97,
             99,
-            "PANEL_VERSION = \"1.1.1\"\r\nPANEL_REPO = \"brunoserra123/CENTRAL-CINEMA-E-LINKS-\"\r\n"
+            "PANEL_VERSION = \"1.1.2\"\r\nPANEL_REPO = \"brunoserra123/CENTRAL-CINEMA-E-LINKS-\"\r\n"
+          ],
+          [
+            560,
+            560,
+            "        tk.Button(status_bar, text=\"Atualizar TV\", command=self.abrir_controle_da_tv,\r\n                  font=(\"Segoe UI\", 8, \"bold\"), bg=\"#183B35\", fg=\"#93DFC8\",\r\n                  bd=0, padx=6, pady=2, cursor=\"hand2\").pack(side=tk.LEFT, padx=(0, 5))\r\n"
+          ],
+          [
+            1967,
+            1967,
+            "    def abrir_controle_da_tv(self):\r\n        if getattr(self, \"_controle_tv\", None) and self._controle_tv.winfo_exists():\r\n            self._controle_tv.lift()\r\n            self._controle_tv.focus_set()\r\n            return\r\n        win = tk.Toplevel(self)\r\n        self._controle_tv = win\r\n        win.title(\"Atualizar Home Server TV\")\r\n        win.transient(self)\r\n        win.resizable(False, False)\r\n        box = ttk.Frame(win, padding=16)\r\n        box.pack(fill=\"both\", expand=True)\r\n        ttk.Label(box, text=\"Home Server TV · Raspberry Pi 3\").pack(anchor=\"w\", pady=(0, 8))\r\n        def abrir(acao):\r\n            active = getattr(self, \"_processo_controle_tv\", None)\r\n            if active is not None and active.poll() is None:\r\n                messagebox.showinfo(\"Atualizar TV\", \"Já há uma operação aberta na janela do terminal.\", parent=win)\r\n                return\r\n            exe = Path(sys.executable)\r\n            if exe.name.lower() == \"pythonw.exe\":\r\n                exe = exe.with_name(\"python.exe\")\r\n            try:\r\n                self._processo_controle_tv = subprocess.Popen(\r\n                    [str(exe), \"-X\", \"utf8\", str(Path(__file__).resolve()), \"--controle-tv\", acao, \"--janela\"],\r\n                    cwd=str(SCRIPT_DIR), creationflags=getattr(subprocess, \"CREATE_NEW_CONSOLE\", 0))\r\n            except OSError as exc:\r\n                messagebox.showerror(\"Atualizar TV\", str(exc), parent=win)\r\n                return\r\n            win.destroy()\r\n        ttk.Button(box, text=\"Instalar ou atualizar pelo GitHub\", command=lambda: abrir(\"instalar\")).pack(fill=\"x\", pady=3)\r\n        ttk.Button(box, text=\"Recarregar a tela agora\", command=lambda: abrir(\"recarregar\")).pack(fill=\"x\", pady=3)\r\n        win.focus_set()\r\n\r\n"
+          ]
+        ],
+        "1d267c3176c4fb7ac0493429a3b4250ea192a012004875beba6f4cefb0b55205": [
+          [
+            0,
+            0,
+            "import sys\r\n\r\nif __name__ == \"__main__\" and sys.argv[1:2] == [\"--controle-tv\"]:\r\n    del sys.argv[1]\r\n    \"\"\"Abre o controle já instalado neste computador.\"\"\"\r\n    import hashlib\r\n    import runpy\r\n    import sys\r\n    from pathlib import Path\r\n\r\n\r\n    def abrir_controle_local():\r\n        nome = \"controle_tv.py\"\r\n        opcoes = [Path(sys.argv[0]).resolve().with_name(nome)]\r\n        projetos = Path.home() / \"Documents\" / \"Codex\"\r\n        opcoes.extend(projetos.glob(\"*/*/work/madrugada/\" + nome))\r\n        for arquivo in opcoes:\r\n            try:\r\n                dados = arquivo.read_bytes()\r\n            except OSError:\r\n                continue\r\n            if hashlib.sha256(dados).hexdigest() == \"d8edf93befbe401c8c6254851f0c227819990092fc1ad93e1b16089f03005e18\":\r\n                runpy.run_path(str(arquivo), run_name=\"__main__\")\r\n                return\r\n        print(\"Controle local da TV não encontrado neste computador. Abra este atalho no Dell da Central Master.\")\r\n        if \"--janela\" in sys.argv:\r\n            input(\"Pressione Enter para fechar.\")\r\n        sys.exit(1)\r\n\r\n\r\n    if __name__ == \"__main__\":\r\n        abrir_controle_local()\r\n\r\n"
+          ],
+          [
+            97,
+            98,
+            "PANEL_VERSION = \"1.1.2\"\r\n"
+          ],
+          [
+            560,
+            560,
+            "        tk.Button(status_bar, text=\"Atualizar TV\", command=self.abrir_controle_da_tv,\r\n                  font=(\"Segoe UI\", 8, \"bold\"), bg=\"#183B35\", fg=\"#93DFC8\",\r\n                  bd=0, padx=6, pady=2, cursor=\"hand2\").pack(side=tk.LEFT, padx=(0, 5))\r\n"
+          ],
+          [
+            1967,
+            1967,
+            "    def abrir_controle_da_tv(self):\r\n        if getattr(self, \"_controle_tv\", None) and self._controle_tv.winfo_exists():\r\n            self._controle_tv.lift()\r\n            self._controle_tv.focus_set()\r\n            return\r\n        win = tk.Toplevel(self)\r\n        self._controle_tv = win\r\n        win.title(\"Atualizar Home Server TV\")\r\n        win.transient(self)\r\n        win.resizable(False, False)\r\n        box = ttk.Frame(win, padding=16)\r\n        box.pack(fill=\"both\", expand=True)\r\n        ttk.Label(box, text=\"Home Server TV · Raspberry Pi 3\").pack(anchor=\"w\", pady=(0, 8))\r\n        def abrir(acao):\r\n            active = getattr(self, \"_processo_controle_tv\", None)\r\n            if active is not None and active.poll() is None:\r\n                messagebox.showinfo(\"Atualizar TV\", \"Já há uma operação aberta na janela do terminal.\", parent=win)\r\n                return\r\n            exe = Path(sys.executable)\r\n            if exe.name.lower() == \"pythonw.exe\":\r\n                exe = exe.with_name(\"python.exe\")\r\n            try:\r\n                self._processo_controle_tv = subprocess.Popen(\r\n                    [str(exe), \"-X\", \"utf8\", str(Path(__file__).resolve()), \"--controle-tv\", acao, \"--janela\"],\r\n                    cwd=str(SCRIPT_DIR), creationflags=getattr(subprocess, \"CREATE_NEW_CONSOLE\", 0))\r\n            except OSError as exc:\r\n                messagebox.showerror(\"Atualizar TV\", str(exc), parent=win)\r\n                return\r\n            win.destroy()\r\n        ttk.Button(box, text=\"Instalar ou atualizar pelo GitHub\", command=lambda: abrir(\"instalar\")).pack(fill=\"x\", pady=3)\r\n        ttk.Button(box, text=\"Recarregar a tela agora\", command=lambda: abrir(\"recarregar\")).pack(fill=\"x\", pady=3)\r\n        win.focus_set()\r\n\r\n"
           ]
         ]
       }
