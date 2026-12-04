@@ -1,0 +1,19 @@
+{
+  "format": 1,
+  "version": "1.1.1",
+  "notes": "Canal de atualizações da Central pelo GitHub.",
+  "files": {
+    "painel_principal.py": {
+      "sha256": "1d267c3176c4fb7ac0493429a3b4250ea192a012004875beba6f4cefb0b55205",
+      "bases": {
+        "e7bffeba414565e9ebb47300df5a81d4a39c4f4862d9e117037db11b4c31c327": [
+          [
+            97,
+            99,
+            "PANEL_VERSION = \"1.1.1\"\r\nPANEL_REPO = \"brunoserra123/CENTRAL-CINEMA-E-LINKS-\"\r\n"
+          ]
+        ]
+      }
+    }
+  }
+}
