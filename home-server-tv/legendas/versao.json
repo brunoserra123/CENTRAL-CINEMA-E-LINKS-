@@ -1,0 +1,110 @@
+{
+  "formato": 1,
+  "versao": "1.0.0",
+  "mac": {
+    "server.py": {
+      "base": "b392eb9eeafa5812af1204fee72dbda0c3614fcd5c083012a403842413376bde",
+      "sha256": "2922735be51236e5b281ecbd6e47f321cf6e3c9a379be340ff9e6a0d1de3e573",
+      "changes": [
+        [
+          92,
+          92,
+          "        elif url.path == \"/api/discos-tv\":\n            body = json.dumps(self.server.disks.report()).encode()\n            kind = \"application/json\"\n        elif url.path == \"/legendas-ao-vivo\" or (url.path == \"/\" and parse_qs(url.query).get(\"vista\") == [\"agora\"] and parse_qs(url.query).get(\"tv\") == [\"1\"]):\n            body, kind = (BASE/\"legendas-tv.html\").read_bytes(), \"text/html\"\n"
+        ],
+        [
+          137,
+          138,
+          "        from discos_tv import start\n        with ThreadingHTTPServer((HOST,PORT),Handler) as http:\n            http.disks = start(BASE/\"discos-tv.json\")\n            http.serve_forever()\n"
+        ]
+      ]
+    },
+    "capas_tv.py": {
+      "base": "6cbb18a88af94ef40eefc31aac938569de252a5e75e6f9f57970d5c1ffed78e7",
+      "sha256": "5de397a4789aa48ae80ce7c86a57ec816551fc4b92c25c267f6fef5064e33d7c",
+      "changes": [
+        [
+          20,
+          22,
+          "    image_params = dict(format=\"Jpg\", maxWidth=180, maxHeight=260, quality=76)\n    image_limit = 64 * 1024\n"
+        ],
+        [
+          55,
+          55,
+          "            if len(job) > 4 and type(job[4]) is int and 0 <= job[4] < 100:\n                row[\"percent\"] = job[4]\n"
+        ]
+      ]
+    },
+    "queueview.py": {
+      "base": "b4f0e4e024098fd0f4111c5fe809b13cc4991c0d84a97f7cf86e235292781f3f",
+      "sha256": "fa083c8194d0bd4da9ffe3f29c2eb371aa811d83e7075676a4648e63dcbdad68",
+      "changes": [
+        [
+          3,
+          3,
+          "import math\n"
+        ],
+        [
+          65,
+          66,
+          "def snapshot(db, now, manual=(), videos=None, job_time=None):\n"
+        ],
+        [
+          69,
+          70,
+          "    def add(owner, video, until, percent=None):\n"
+        ],
+        [
+          73,
+          74,
+          "            jobs[key] = [*details(video), until, key, percent]\n"
+        ],
+        [
+          76,
+          78,
+          "    for r in db.execute(\"SELECT owner,video,until,token FROM jobs WHERE token IS NOT NULL AND until>? ORDER BY until\",(now,)):\n        percent = None\n        if job_time:\n            try:\n                elapsed, remaining = job_time(db, r, now)\n            except sqlite3.OperationalError:\n                elapsed = remaining = None\n            if all(type(t) in (int, float) and math.isfinite(t) and t >= 0 for t in (elapsed, remaining)) and elapsed + remaining > 0:\n                percent = min(99, int(100 * (elapsed / (elapsed + remaining))))\n        add(r[\"owner\"],r[\"video\"],r[\"until\"],percent)\n"
+        ],
+        [
+          168,
+          168,
+          "        sys.path.insert(0,str(SCRIPTS))\n        try:\n            from fila_legendas import job_time\n        except ImportError:\n            job_time = None\n"
+        ],
+        [
+          169,
+          170,
+          "            data = snapshot(db,time.time(),set(mac_alignment_paths()),videos,job_time)\n"
+        ]
+      ]
+    },
+    "discos_tv.py": {
+      "sha256": "1d6e8d5e8afd037753f2ec4e89f621758e7cf4b09226374e8de891789ae24c3f",
+      "text": "\"\"\"Read only the configured Linux mount points, independently, outside the HTTP thread.\"\"\"\nimport json\nimport os\nimport threading\nimport time\nfrom pathlib import Path\n\n\nclass DiskReadings:\n    def __init__(self, mapping):\n        self.mapping = mapping\n        self.samples = {}\n        for key, path in mapping.items():\n            threading.Thread(target=self.monitor, args=(key, path), daemon=True).start()\n\n    def monitor(self, key, path):\n        while True:\n            try:\n                row = read_mount(path)\n            except (OSError, ValueError, UnicodeError):\n                row = {\"estado\": \"sem_leitura\"}\n            self.samples[key] = time.monotonic(), row\n            time.sleep(12)\n\n    def report(self):\n        now = time.monotonic()\n        result = {}\n        for key in self.mapping:\n            when, row = self.samples.get(key, (0, None))\n            result[key] = row if row and 0 <= now - when < 35 else {\"estado\": \"sem_leitura\"}\n        return {\"discos\": result}\n\n\ndef read_mount(path):\n    escaped = path.replace(\"\\\\\", \"\\\\134\").replace(\" \", \"\\\\040\").replace(\"\\t\", \"\\\\011\").replace(\"\\n\", \"\\\\012\")\n    found = {}\n    for line in Path(\"/proc/self/mountinfo\").read_text().splitlines():\n        before, after = line.split(\" - \", 1)\n        fields = before.split()\n        if fields[4] == escaped:\n            found[fields[0]] = after.split()[0]\n    if not found:\n        return {\"estado\": \"ausente\"}\n    if all(kind == \"autofs\" for kind in found.values()):\n        return {\"estado\": \"sem_leitura\"}\n    fd = os.open(path, os.O_PATH | os.O_DIRECTORY)\n    try:\n        fields = Path(f\"/proc/self/fdinfo/{fd}\").read_text().splitlines()\n        mount_id = next((line.split()[1] for line in fields if line.startswith(\"mnt_id:\")), \"\")\n        if mount_id not in found or found[mount_id] == \"autofs\":\n            return {\"estado\": \"sem_leitura\"}\n        fs = os.fstatvfs(fd)\n        used = fs.f_blocks - fs.f_bfree\n        available = used + fs.f_bavail\n        result = {\"estado\": \"montado\", \"free\": fs.f_bavail * fs.f_frsize}\n        if available > 0:\n            result[\"percent\"] = round(100 * used / available, 1)\n        return result\n    finally:\n        os.close(fd)\n\n\ndef start(config):\n    try:\n        mapping = json.loads(config.read_text(encoding=\"utf8\"))\n        paths = {key: mapping[key] for key in (\"extra\", \"movies\")}\n        if any(not isinstance(p, str) or not p.startswith(\"/\") or p == \"/\" for p in paths.values()):\n            raise ValueError()\n    except (OSError, ValueError, TypeError, KeyError):\n        paths = {}\n    return DiskReadings(paths)\n"
+    },
+    "legendas-tv.html": {
+      "sha256": "ee3c45182b6fc5788adc96ea80e935bd98e9f64a694a95c72c41b6bc8322d50b",
+      "text": "<!doctype html>\n<html lang=\"pt-BR\">\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>Legendas ao vivo · Home Server TV</title>\n<style>\n*{box-sizing:border-box}\nhtml{color-scheme:dark}\nbody{margin:0;min-height:100vh;background:#0c1820;color:#f0f6f8;font:clamp(16px,2vw,28px)/1.3 \"Segoe UI\",sans-serif}\nmain{max-width:1650px;margin:auto;padding:4vh 4vw}\nheader,.top,.reading{display:flex;align-items:center;justify-content:space-between;gap:1em}\nh1,h2,p{margin:0}\nh1{font-size:clamp(30px,4.5vw,68px);line-height:1.1}\nh2{font-size:clamp(21px,2.5vw,36px)}\n.reading{color:#afc2cc;margin-top:.5em;font-size:.85em;justify-content:flex-start}\nbutton{font:inherit;color:#c0f1e2;background:#193731;border:1px solid #52796f;border-radius:8px;padding:.45em .8em;cursor:pointer}\nbutton:focus-visible{outline:3px solid white}\n#workers{display:grid;grid-template-columns:1fr 1fr;gap:2vw;margin-top:4vh}\narticle{min-width:0;padding:clamp(14px,2vw,32px);border:1px solid #334e5d;border-radius:14px;background:#12242f}\n.top{color:#a0ddcd;border-bottom:1px solid #324754;padding-bottom:.6em}\n.work{min-height:37vh;display:flex;align-items:center;justify-content:center;padding:1em 0}\n.work img{max-width:88%;height:clamp(130px,32vh,330px);object-fit:contain;border-radius:6px}\n.notice{text-align:center;max-width:24em;color:#cedce4}\n.meter{border-top:1px solid #324754;padding-top:.6em}\n.label{font-size:.9em;color:#bfddd3}\n.disks{color:#b9cad1;font-size:.83em;margin-top:1.2em;display:flex;flex-wrap:wrap;gap:1.3em}\nprogress{width:100%;height:15px;accent-color:#56dbb3;margin-top:.3em}\n[hidden]{display:none!important}\n@media(max-width:580px){#workers{grid-template-columns:1fr}.work{min-height:16vh}.work img{height:19vh}}\n</style>\n<main>\n  <header><h1>Legendas ao vivo</h1><button id=\"back\" type=\"button\" hidden>Voltar ao painel</button></header>\n  <p class=\"reading\" id=\"reading\" role=\"status\">Consultando a fila…</p>\n  <section id=\"workers\" aria-label=\"Computadores\"></section>\n  <section class=\"disks\" aria-label=\"Armazenamento do servidor\"><span id=\"movies\">SSD de filmes · consultando</span><span id=\"extra\">HD extra · consultando</span></section>\n</main>\n<template id=\"card\">\n  <article><div class=\"top\"><h2></h2></div>\n    <div class=\"work\"><img hidden alt=\"\"><p class=\"notice\">Consultando…</p></div>\n    <div class=\"meter\" hidden><div class=\"label\"></div><progress max=\"100\" aria-label=\"Progresso do alinhamento\"></progress></div>\n  </article>\n</template>\n<script>\n(() => {\n  const workers = document.getElementById('workers');\n  const reading = document.getElementById('reading');\n  const back = document.getElementById('back');\n  const cards = new Map();\n  for (const host of ['MacBook','Dell']) {\n    const node = document.getElementById('card').content.firstElementChild.cloneNode(true);\n    node.querySelector('h2').textContent = host;\n    workers.appendChild(node);\n    cards.set(host, {node, img:node.querySelector('img'), note:node.querySelector('.notice'),\n      meter:node.querySelector('.meter'), label:node.querySelector('.label'), bar:node.querySelector('progress'),\n      source:'', retryAt:0});\n  }\n  const framed = window.parent !== window;\n  back.hidden = framed || !document.referrer;\n  back.onclick = () => {\n    if (framed && document.referrer) {\n      window.parent.postMessage('legendas-tv:fechar', new URL(document.referrer).origin);\n    } else if (!back.hidden) {\n      history.back();\n    }\n  };\n  document.addEventListener('keydown', e => {\n    if (e.key === 'Escape' && (framed || !back.hidden)) { e.preventDefault(); back.click(); }\n  });\n  function poster(card, row) {\n    const active = !!(row && row.title);\n    const src = active && /^\\/capas\\/[a-f0-9]{64}\\.jpg$/.test(row.poster) ? row.poster : '';\n    if (!src || card.source !== src) {\n      card.img.onload = card.img.onerror = null;\n      card.img.hidden = true;\n      card.note.hidden = false;\n      if (card.img.hasAttribute('src')) card.img.removeAttribute('src');\n      card.source = '';\n      card.retryAt = 0;\n    }\n    if (!src) {\n      card.note.textContent = active ? 'Capa indisponível' : (row && row.status || 'Sem leitura recente');\n      card.img.alt = '';\n      return;\n    }\n    card.img.alt = 'Capa de ' + row.title;\n    if (card.source === src && (!card.retryAt || Date.now() < card.retryAt)) return;\n    card.source = src;\n    card.retryAt = 0;\n    card.note.textContent = 'Carregando capa…';\n    card.img.onload = () => {card.note.hidden = true; card.img.hidden = false;};\n    card.img.onerror = () => {\n      card.note.textContent = 'Capa indisponível';\n      card.note.hidden = false;\n      card.img.hidden = true;\n      card.retryAt = Date.now() + 60000;\n    };\n    card.img.src = src;\n  }\n  function display(data) {\n    const recent = data && data.recent === true && Array.isArray(data.workers);\n    reading.textContent = recent ? 'Última consulta às ' + new Date().toLocaleTimeString('pt-BR') : 'Fila sem leitura recente';\n    for (const [host,card] of cards) {\n      const row = recent && data.workers.find(r => r.host === host);\n      poster(card, row);\n      card.meter.hidden = !(row && row.title);\n      const known = row && Number.isInteger(row.percent) && row.percent >= 0 && row.percent < 100;\n      if (known && row.title) card.bar.value = row.percent;\n      else card.bar.removeAttribute('value');\n      card.label.textContent = known ? 'Alinhando · ' + row.percent + '% estimado' : 'Alinhando · sem estimativa';\n    }\n  }\n  let timer = null, busy = false;\n  let lastDisks = 0;\n  async function disks() {\n    const limit = new AbortController();\n    const timeout = setTimeout(() => limit.abort(), 4000);\n    let values = {};\n    try {\n      const r = await fetch('/api/discos-tv', {signal:limit.signal,cache:'no-store',credentials:'omit'});\n      if (r.ok) values = (await r.json()).discos || {};\n    } catch (_) {} finally { clearTimeout(timeout); }\n    for (const [key,name] of [['movies','SSD de filmes'],['extra','HD extra']]) {\n      const item = values[key] || {};\n      const state = item.estado === 'montado' ? (Number.isFinite(item.free)\n        ? (item.free / 1073741824).toLocaleString('pt-BR',{maximumFractionDigits:1}) + ' GiB livres' : 'Montado')\n        : item.estado === 'ausente' ? 'Montagem ausente no Mac' : 'Sem leitura do Mac';\n      document.getElementById(key).textContent = name + ' · ' + state;\n    }\n  }\n  async function poll() {\n    clearTimeout(timer);\n    if (document.hidden || busy) return;\n    busy = true;\n    if (Date.now() - lastDisks >= 24000) { lastDisks = Date.now(); disks(); }\n    const ctl = new AbortController();\n    const limit = setTimeout(() => ctl.abort(), 5500);\n    try {\n      const response = await fetch('/api/atividade-tv',{signal:ctl.signal,cache:'no-store',credentials:'omit'});\n      if (!response.ok) throw Error();\n      display(await response.json());\n    } catch (_) { display(null); }\n    finally {\n      clearTimeout(limit);\n      busy = false;\n      if (!document.hidden) timer = setTimeout(poll, 8000);\n    }\n  }\n  document.addEventListener('visibilitychange',poll);\n  poll();\n})();\n</script>\n</html>\n"
+    }
+  },
+  "monitor": {
+    "base": "e87521eb940b32054d19e9d0fd8b56aaad2f13f0b3a8f315918f97ace153438d",
+    "sha256": "3831934aec3b4860f664aa032ba7a3aff1d415f7bfbc1c0cd128413ad4dfdb5e",
+    "changes": [
+      [
+        35,
+        36,
+        "def discos_glances():\n"
+      ],
+      [
+        49,
+        49,
+        "def discos():\n    try:\n        dados = json.loads(ler(MAC + \":8786/api/discos-tv\"))[\"discos\"]\n        if not isinstance(dados, dict):\n            raise ValueError()\n    except (OSError, HTTPException, ValueError, KeyError, TypeError):\n        dados = {}\n    inventario = {}\n    faltam = []\n    for chave, caminho in MONTAGENS.items():\n        linha = dados.get(chave)\n        estado = linha.get(\"estado\") if isinstance(linha, dict) else None\n        if estado == \"montado\":\n            inventario[caminho] = linha\n        elif estado != \"ausente\":\n            faltam.append(caminho)\n    if faltam:\n        complemento = discos_glances()\n        if complemento is None and len(faltam) == len(MONTAGENS):\n            return None\n        for caminho in faltam:\n            if complemento is not None and caminho in complemento:\n                inventario[caminho] = complemento[caminho]\n            elif complemento is None or dados:\n                inventario[caminho] = {\"sem_leitura\": True}\n    return inventario\n\n\n"
+      ],
+      [
+        60,
+        61,
+        "        if inventario is None or inventario.get(caminho, {}).get(\"sem_leitura\"):\n"
+      ]
+    ]
+  },
+  "quadro": "<aside id=\"atividade-legendas-tv\" style=\"border:1px solid #416466;border-radius:8px;background:#192c36;color:#fff;padding:5px 12px;display:flex;align-items:center;gap:18px\">\n<strong>Atividade das Legendas</strong>\n<a style=\"color:#9de7c9\" href=\"@@SERVIDOR@@/?vista=agora&amp;tv=1\">Em andamento</a>\n<a style=\"color:#badcff\" href=\"@@SERVIDOR@@/?vista=faltantes&amp;tv=1\">Faltantes</a>\n<a style=\"color:#badcff\" href=\"@@SERVIDOR@@/?vista=prontas&amp;tv=1\">Processadas</a>\n<a style=\"color:#badcff\" href=\"@@SERVIDOR@@/?vista=madrugada&amp;tv=1\">Madrugada</a>\n<span class=\"tv-leg-trabalhos\" aria-label=\"Legendas em processamento\">Consultando a fila…</span>\n<style>\n#atividade-legendas-tv{flex-wrap:wrap;column-gap:12px!important;row-gap:3px}\n.tv-leg-trabalhos{display:flex;align-items:center;gap:12px;flex:1;min-width:150px;font-size:.85em}\n.tv-leg-trabalhos span{display:inline-flex;align-items:center;gap:5px;min-width:0}\n.tv-leg-trabalhos small{max-width:17em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}\n.tv-leg-trabalhos img{object-fit:contain;display:block;width:37px;height:52px}\n.tv-leg-dialog{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;padding:0;margin:0;background:#0c1820;border:0;color:white}\n.tv-leg-dialog::backdrop{background:#0c1820}\n.tv-leg-dialog iframe{width:100%;height:100%;display:block;border:0}\n</style>\n<script>\n(() => {\n  const card = document.currentScript.parentElement;\n  const root = card.querySelector('.tv-leg-trabalhos');\n  const openLive = card.querySelector('a[href*=\"vista=agora\"]');\n  openLive.textContent = 'Legendas ao vivo';\n  const base = '@@SERVIDOR@@';\n  let signature = null, timer, busy = false, dialog = null, frame = null;\n  openLive.addEventListener('click', event => {\n    if (typeof HTMLDialogElement === 'undefined' || !HTMLDialogElement.prototype.showModal || event.ctrlKey || event.metaKey) return;\n    event.preventDefault();\n    if (dialog) return;\n    clearTimeout(timer);\n    dialog = document.createElement('dialog');\n    dialog.className = 'tv-leg-dialog';\n    dialog.setAttribute('aria-label','Legendas ao vivo');\n    frame = document.createElement('iframe');\n    frame.title = 'Legendas ao vivo no MacBook e no Dell';\n    frame.src = openLive.href;\n    dialog.appendChild(frame);\n    const close = document.createElement('button');\n    close.type = 'button';\n    close.textContent = 'Voltar ao painel';\n    close.style.cssText = 'position:absolute;top:.7em;right:1em;padding:.5em .8em;background:#193731;color:white;border:1px solid #52796f;border-radius:.5em;font:inherit';\n    close.onclick = () => dialog.close();\n    dialog.appendChild(close);\n    dialog.addEventListener('close', () => {\n      dialog.remove(); dialog = null; frame = null; openLive.focus(); refresh();\n    }, {once:true});\n    document.body.appendChild(dialog);\n    dialog.showModal();\n    close.focus();\n  });\n  window.addEventListener('message', event => {\n    if (frame && event.origin === base && event.source === frame.contentWindow && event.data === 'legendas-tv:fechar') dialog.close();\n  });\n  function display(data) {\n    const rows = data.recent ? data.workers : [];\n    const next = JSON.stringify(rows);\n    if (next === signature) return;\n    signature = next;\n    root.textContent = '';\n    if (!rows.length) { root.textContent = 'Fila sem leitura recente'; return; }\n    for (const row of rows) {\n      const tile = document.createElement('span');\n      const text = document.createElement('small');\n      const showName = () => { text.textContent = row.host + ' · ' + (row.title ? 'Alinhando' : row.status); };\n      showName();\n      tile.title = text.textContent;\n      if (row.title && /^\\/capas\\/[a-f0-9]{64}\\.jpg$/.test(row.poster)) {\n        const img = new Image(37, 52);\n        img.alt = row.title;\n        img.onload = () => { text.textContent = row.host; };\n        img.onerror = () => { img.remove(); showName(); signature = null; };\n        img.src = base + row.poster;\n        tile.appendChild(img);\n      }\n      tile.appendChild(text);\n      root.appendChild(tile);\n    }\n  }\n  async function refresh() {\n    clearTimeout(timer);\n    if (busy || document.hidden || dialog) return;\n    busy = true;\n    const controller = new AbortController();\n    const limit = setTimeout(() => controller.abort(), 5500);\n    try {\n      const response = await fetch(base + '/api/atividade-tv', {signal: controller.signal, credentials:'omit', cache:'no-store'});\n      if (!response.ok) throw Error();\n      display(await response.json());\n    } catch (_) { display({recent:false}); }\n    finally {\n      clearTimeout(limit);\n      busy = false;\n      if (!document.hidden && !dialog) timer = setTimeout(refresh, 15000);\n    }\n  }\n  document.addEventListener('visibilitychange', refresh);\n  refresh();\n})();\n</script></aside>",
+  "quadro_sha256": "4198cd0a2db77a336e90770185a459bdf47874f9366ba0c21c6a855863bb377a"
+}
