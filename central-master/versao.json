@@ -1,21 +1,21 @@
 {
   "format": 1,
-  "version": "1.1.3",
-  "notes": "Controle visual da TV com botões de recarga, atualização e acesso ao Raspberry Pi Connect.",
+  "version": "1.1.4",
+  "notes": "Mac automático abre as capas ao vivo com previsão. O controle da TV mostra as versões publicadas.",
   "files": {
     "painel_principal.py": {
-      "sha256": "7b936942612492813949c7e5894d3aa7febfb3e22126b83d9a460942386a62ac",
+      "sha256": "8127f2fb373fa6f519b507c7f6458cbe451efff98a4faf53d0581d58b97cdbdf",
       "bases": {
         "e7bffeba414565e9ebb47300df5a81d4a39c4f4862d9e117037db11b4c31c327": [
           [
             0,
             0,
-            "\"\"\"Abre o controle já instalado neste computador.\"\"\"\r\nimport hashlib\r\nimport runpy\r\nimport sys\r\nfrom pathlib import Path\r\n\r\n\r\ndef abrir_controle_local(pai=None):\r\n    from tkinter import messagebox\r\n    nome = \"janela_tv.py\"\r\n    opcoes = [Path(sys.argv[0]).resolve().with_name(nome)]\r\n    projetos = Path.home() / \"Documents\" / \"Codex\"\r\n    opcoes.extend(projetos.glob(\"*/*/work/madrugada/\" + nome))\r\n    for arquivo in opcoes:\r\n        try:\r\n            dados = arquivo.read_bytes()\r\n        except OSError:\r\n            continue\r\n        if hashlib.sha256(dados).hexdigest() == \"387cd11bdfdbe87570edff3d2a9fba24e7d14982287a450880c6f1d49536102c\":\r\n            return runpy.run_path(str(arquivo))[\"abrir_janela\"](pai)\r\n    messagebox.showerror(\"Home Server TV\",\"A interface local da TV não foi encontrada. Abra o atalho no Dell da Central Master.\",parent=pai)\r\n\r\nif __name__ == \"__main__\" and sys.argv[1:2] == [\"--controle-tv\"]:\r\n    abrir_controle_local()\r\n    raise SystemExit\r\n\r\n"
+            "\"\"\"Abre o controle já instalado neste computador.\"\"\"\r\nimport hashlib\r\nimport runpy\r\nimport sys\r\nfrom pathlib import Path\r\n\r\n\r\ndef acompanhar_versoes(janela):\r\n    import json\r\n    import queue\r\n    import re\r\n    import threading\r\n    import tkinter as tk\r\n    from urllib.request import Request, urlopen\r\n    entregas = queue.Queue()\r\n    canal = \"https://raw.githubusercontent.com/brunoserra123/CENTRAL-CINEMA-E-LINKS-/main/\"\r\n    label = tk.Label(janela, text=\"Consultando versões no GitHub…\", bg=\"#101923\", fg=\"#b1c3ce\", font=(\"Segoe UI\",9))\r\n    label.pack(anchor=\"w\",padx=24,pady=(0,12))\r\n    timer = None\r\n    def agendar(ms,callback):\r\n        nonlocal timer\r\n        timer = label.after(ms,callback)\r\n    def fechar(event):\r\n        if event.widget is label and timer is not None:\r\n            label.after_cancel(timer)\r\n    label.bind(\"<Destroy>\",fechar,add=\"+\")\r\n    def numero(v):\r\n        if not isinstance(v,str) or not re.fullmatch(r\"\\d{1,4}\\.\\d{1,4}\\.\\d{1,4}\",v):\r\n            raise ValueError()\r\n        return tuple(map(int,v.split(\".\")))\r\n    def verificar():\r\n        def ler():\r\n            avisos = []\r\n            for recurso,chave,nome,local in ((\"central-master/versao.json\",\"version\",\"Central\",\"1.1.4\"),\r\n                                            (\"home-server-tv/legendas/versao.json\",\"versao\",\"TV\",\"1.0.2\")):\r\n                try:\r\n                    with urlopen(Request(canal+recurso,headers={\"Cache-Control\":\"no-cache\"}),timeout=6) as r:\r\n                        v = json.loads(r.read(500001))[chave]\r\n                    nova = numero(v) > numero(local)\r\n                    avisos.append((\"Nova versão da \"+nome+\": \"+v) if nova else nome+\" no GitHub: \"+v)\r\n                except (OSError,ValueError,KeyError,TypeError):\r\n                    avisos.append(nome+\": consulta indisponível\")\r\n            entregas.put(\"   ·   \".join(avisos))\r\n        threading.Thread(target=ler,daemon=True).start()\r\n        agendar(250,receber)\r\n    def receber():\r\n        try: mensagem = entregas.get_nowait()\r\n        except queue.Empty:\r\n            agendar(250,receber)\r\n            return\r\n        label.config(text=mensagem,fg=\"#82e3c1\" if \"Nova versão\" in mensagem else \"#b1c3ce\")\r\n        agendar(15*60000,verificar)\r\n    agendar(100,verificar)\r\n\r\n\r\ndef abrir_controle_local(pai=None):\r\n    import tkinter as tk\r\n    from tkinter import messagebox\r\n    nome = \"janela_tv.py\"\r\n    opcoes = [Path(sys.argv[0]).resolve().with_name(nome)]\r\n    projetos = Path.home() / \"Documents\" / \"Codex\"\r\n    opcoes.extend(projetos.glob(\"*/*/work/madrugada/\" + nome))\r\n    for arquivo in opcoes:\r\n        try:\r\n            dados = arquivo.read_bytes()\r\n        except OSError:\r\n            continue\r\n        if hashlib.sha256(dados).hexdigest() == \"387cd11bdfdbe87570edff3d2a9fba24e7d14982287a450880c6f1d49536102c\":\r\n            modulo = runpy.run_path(str(arquivo))\r\n            if pai is not None:\r\n                janela = modulo[\"abrir_janela\"](pai)\r\n                acompanhar_versoes(janela)\r\n                return janela\r\n            janela = tk.Tk()\r\n            modulo[\"ControleTV\"](janela)\r\n            acompanhar_versoes(janela)\r\n            janela.mainloop()\r\n            return janela\r\n    messagebox.showerror(\"Home Server TV\",\"A interface local da TV não foi encontrada. Abra o atalho no Dell da Central Master.\",parent=pai)\r\n\r\nif __name__ == \"__main__\" and sys.argv[1:2] == [\"--controle-tv\"]:\r\n    abrir_controle_local()\r\n    raise SystemExit\r\n\r\n"
           ],
           [
             97,
             99,
-            "PANEL_VERSION = \"1.1.3\"\r\nPANEL_REPO = \"brunoserra123/CENTRAL-CINEMA-E-LINKS-\"\r\n"
+            "PANEL_VERSION = \"1.1.4\"\r\nPANEL_REPO = \"brunoserra123/CENTRAL-CINEMA-E-LINKS-\"\r\n"
           ],
           [
             560,
@@ -23,21 +23,36 @@
             "        tk.Button(status_bar, text=\"Atualizar TV\", command=self.abrir_controle_da_tv,\r\n                  font=(\"Segoe UI\", 8, \"bold\"), bg=\"#183B35\", fg=\"#93DFC8\",\r\n                  bd=0, padx=6, pady=2, cursor=\"hand2\").pack(side=tk.LEFT, padx=(0, 5))\r\n"
           ],
           [
-            1967,
-            1967,
-            "    def abrir_controle_da_tv(self):\r\n        if getattr(self, \"_controle_tv\", None) and self._controle_tv.winfo_exists():\r\n            self._controle_tv.deiconify()\r\n            self._controle_tv.lift()\r\n            self._controle_tv.focus_set()\r\n            return\r\n        self._controle_tv = abrir_controle_local(self)\r\n\r\n"
+            1239,
+            1240,
+            "                    (\"Mac automático · até terminar\", self.launch_subtitle_mac_until_done),\r\n"
+          ],
+          [
+            1822,
+            1822,
+            "        from ipaddress import ip_address\r\n        usuario, host_local = command[-2].rsplit(\"@\", 1)\r\n        host_ativo = str(ip_address(self.server_ip))\r\n        if host_local != host_ativo:\r\n            command[1:1] = [\"-o\", \"HostKeyAlias=\" + host_local]\r\n            command[-2] = usuario + \"@\" + host_ativo\r\n"
+          ],
+          [
+            1852,
+            1853,
+            "            if applied and selection == \"mac-ate-terminar\":\r\n                self.launch_subtitle_live()\r\n            elif applied:\r\n"
+          ],
+          [
+            1966,
+            1966,
+            "\r\n    def abrir_controle_da_tv(self):\r\n        if getattr(self, \"_controle_tv\", None) and self._controle_tv.winfo_exists():\r\n            self._controle_tv.deiconify()\r\n            self._controle_tv.lift()\r\n            self._controle_tv.focus_set()\r\n            return\r\n        self._controle_tv = abrir_controle_local(self)\r\n"
           ]
         ],
         "1d267c3176c4fb7ac0493429a3b4250ea192a012004875beba6f4cefb0b55205": [
           [
             0,
             0,
-            "\"\"\"Abre o controle já instalado neste computador.\"\"\"\r\nimport hashlib\r\nimport runpy\r\nimport sys\r\nfrom pathlib import Path\r\n\r\n\r\ndef abrir_controle_local(pai=None):\r\n    from tkinter import messagebox\r\n    nome = \"janela_tv.py\"\r\n    opcoes = [Path(sys.argv[0]).resolve().with_name(nome)]\r\n    projetos = Path.home() / \"Documents\" / \"Codex\"\r\n    opcoes.extend(projetos.glob(\"*/*/work/madrugada/\" + nome))\r\n    for arquivo in opcoes:\r\n        try:\r\n            dados = arquivo.read_bytes()\r\n        except OSError:\r\n            continue\r\n        if hashlib.sha256(dados).hexdigest() == \"387cd11bdfdbe87570edff3d2a9fba24e7d14982287a450880c6f1d49536102c\":\r\n            return runpy.run_path(str(arquivo))[\"abrir_janela\"](pai)\r\n    messagebox.showerror(\"Home Server TV\",\"A interface local da TV não foi encontrada. Abra o atalho no Dell da Central Master.\",parent=pai)\r\n\r\nif __name__ == \"__main__\" and sys.argv[1:2] == [\"--controle-tv\"]:\r\n    abrir_controle_local()\r\n    raise SystemExit\r\n\r\n"
+            "\"\"\"Abre o controle já instalado neste computador.\"\"\"\r\nimport hashlib\r\nimport runpy\r\nimport sys\r\nfrom pathlib import Path\r\n\r\n\r\ndef acompanhar_versoes(janela):\r\n    import json\r\n    import queue\r\n    import re\r\n    import threading\r\n    import tkinter as tk\r\n    from urllib.request import Request, urlopen\r\n    entregas = queue.Queue()\r\n    canal = \"https://raw.githubusercontent.com/brunoserra123/CENTRAL-CINEMA-E-LINKS-/main/\"\r\n    label = tk.Label(janela, text=\"Consultando versões no GitHub…\", bg=\"#101923\", fg=\"#b1c3ce\", font=(\"Segoe UI\",9))\r\n    label.pack(anchor=\"w\",padx=24,pady=(0,12))\r\n    timer = None\r\n    def agendar(ms,callback):\r\n        nonlocal timer\r\n        timer = label.after(ms,callback)\r\n    def fechar(event):\r\n        if event.widget is label and timer is not None:\r\n            label.after_cancel(timer)\r\n    label.bind(\"<Destroy>\",fechar,add=\"+\")\r\n    def numero(v):\r\n        if not isinstance(v,str) or not re.fullmatch(r\"\\d{1,4}\\.\\d{1,4}\\.\\d{1,4}\",v):\r\n            raise ValueError()\r\n        return tuple(map(int,v.split(\".\")))\r\n    def verificar():\r\n        def ler():\r\n            avisos = []\r\n            for recurso,chave,nome,local in ((\"central-master/versao.json\",\"version\",\"Central\",\"1.1.4\"),\r\n                                            (\"home-server-tv/legendas/versao.json\",\"versao\",\"TV\",\"1.0.2\")):\r\n                try:\r\n                    with urlopen(Request(canal+recurso,headers={\"Cache-Control\":\"no-cache\"}),timeout=6) as r:\r\n                        v = json.loads(r.read(500001))[chave]\r\n                    nova = numero(v) > numero(local)\r\n                    avisos.append((\"Nova versão da \"+nome+\": \"+v) if nova else nome+\" no GitHub: \"+v)\r\n                except (OSError,ValueError,KeyError,TypeError):\r\n                    avisos.append(nome+\": consulta indisponível\")\r\n            entregas.put(\"   ·   \".join(avisos))\r\n        threading.Thread(target=ler,daemon=True).start()\r\n        agendar(250,receber)\r\n    def receber():\r\n        try: mensagem = entregas.get_nowait()\r\n        except queue.Empty:\r\n            agendar(250,receber)\r\n            return\r\n        label.config(text=mensagem,fg=\"#82e3c1\" if \"Nova versão\" in mensagem else \"#b1c3ce\")\r\n        agendar(15*60000,verificar)\r\n    agendar(100,verificar)\r\n\r\n\r\ndef abrir_controle_local(pai=None):\r\n    import tkinter as tk\r\n    from tkinter import messagebox\r\n    nome = \"janela_tv.py\"\r\n    opcoes = [Path(sys.argv[0]).resolve().with_name(nome)]\r\n    projetos = Path.home() / \"Documents\" / \"Codex\"\r\n    opcoes.extend(projetos.glob(\"*/*/work/madrugada/\" + nome))\r\n    for arquivo in opcoes:\r\n        try:\r\n            dados = arquivo.read_bytes()\r\n        except OSError:\r\n            continue\r\n        if hashlib.sha256(dados).hexdigest() == \"387cd11bdfdbe87570edff3d2a9fba24e7d14982287a450880c6f1d49536102c\":\r\n            modulo = runpy.run_path(str(arquivo))\r\n            if pai is not None:\r\n                janela = modulo[\"abrir_janela\"](pai)\r\n                acompanhar_versoes(janela)\r\n                return janela\r\n            janela = tk.Tk()\r\n            modulo[\"ControleTV\"](janela)\r\n            acompanhar_versoes(janela)\r\n            janela.mainloop()\r\n            return janela\r\n    messagebox.showerror(\"Home Server TV\",\"A interface local da TV não foi encontrada. Abra o atalho no Dell da Central Master.\",parent=pai)\r\n\r\nif __name__ == \"__main__\" and sys.argv[1:2] == [\"--controle-tv\"]:\r\n    abrir_controle_local()\r\n    raise SystemExit\r\n\r\n"
           ],
           [
             97,
             98,
-            "PANEL_VERSION = \"1.1.3\"\r\n"
+            "PANEL_VERSION = \"1.1.4\"\r\n"
           ],
           [
             560,
@@ -45,9 +60,24 @@
             "        tk.Button(status_bar, text=\"Atualizar TV\", command=self.abrir_controle_da_tv,\r\n                  font=(\"Segoe UI\", 8, \"bold\"), bg=\"#183B35\", fg=\"#93DFC8\",\r\n                  bd=0, padx=6, pady=2, cursor=\"hand2\").pack(side=tk.LEFT, padx=(0, 5))\r\n"
           ],
           [
-            1967,
-            1967,
-            "    def abrir_controle_da_tv(self):\r\n        if getattr(self, \"_controle_tv\", None) and self._controle_tv.winfo_exists():\r\n            self._controle_tv.deiconify()\r\n            self._controle_tv.lift()\r\n            self._controle_tv.focus_set()\r\n            return\r\n        self._controle_tv = abrir_controle_local(self)\r\n\r\n"
+            1239,
+            1240,
+            "                    (\"Mac automático · até terminar\", self.launch_subtitle_mac_until_done),\r\n"
+          ],
+          [
+            1822,
+            1822,
+            "        from ipaddress import ip_address\r\n        usuario, host_local = command[-2].rsplit(\"@\", 1)\r\n        host_ativo = str(ip_address(self.server_ip))\r\n        if host_local != host_ativo:\r\n            command[1:1] = [\"-o\", \"HostKeyAlias=\" + host_local]\r\n            command[-2] = usuario + \"@\" + host_ativo\r\n"
+          ],
+          [
+            1852,
+            1853,
+            "            if applied and selection == \"mac-ate-terminar\":\r\n                self.launch_subtitle_live()\r\n            elif applied:\r\n"
+          ],
+          [
+            1966,
+            1966,
+            "\r\n    def abrir_controle_da_tv(self):\r\n        if getattr(self, \"_controle_tv\", None) and self._controle_tv.winfo_exists():\r\n            self._controle_tv.deiconify()\r\n            self._controle_tv.lift()\r\n            self._controle_tv.focus_set()\r\n            return\r\n        self._controle_tv = abrir_controle_local(self)\r\n"
           ]
         ],
         "c20519451e801d24e884fa7c878ec2d50a6a0b995fe7a630a960763ff4803dde": [
@@ -59,7 +89,7 @@
           [
             1,
             1,
-            "from pathlib import Path\r\n\r\n\r\ndef abrir_controle_local(pai=None):\r\n    from tkinter import messagebox\r\n    nome = \"janela_tv.py\"\r\n    opcoes = [Path(sys.argv[0]).resolve().with_name(nome)]\r\n    projetos = Path.home() / \"Documents\" / \"Codex\"\r\n    opcoes.extend(projetos.glob(\"*/*/work/madrugada/\" + nome))\r\n    for arquivo in opcoes:\r\n        try:\r\n            dados = arquivo.read_bytes()\r\n        except OSError:\r\n            continue\r\n        if hashlib.sha256(dados).hexdigest() == \"387cd11bdfdbe87570edff3d2a9fba24e7d14982287a450880c6f1d49536102c\":\r\n            return runpy.run_path(str(arquivo))[\"abrir_janela\"](pai)\r\n    messagebox.showerror(\"Home Server TV\",\"A interface local da TV não foi encontrada. Abra o atalho no Dell da Central Master.\",parent=pai)\r\n"
+            "from pathlib import Path\r\n\r\n\r\ndef acompanhar_versoes(janela):\r\n    import json\r\n    import queue\r\n    import re\r\n    import threading\r\n    import tkinter as tk\r\n    from urllib.request import Request, urlopen\r\n    entregas = queue.Queue()\r\n    canal = \"https://raw.githubusercontent.com/brunoserra123/CENTRAL-CINEMA-E-LINKS-/main/\"\r\n    label = tk.Label(janela, text=\"Consultando versões no GitHub…\", bg=\"#101923\", fg=\"#b1c3ce\", font=(\"Segoe UI\",9))\r\n    label.pack(anchor=\"w\",padx=24,pady=(0,12))\r\n    timer = None\r\n    def agendar(ms,callback):\r\n        nonlocal timer\r\n        timer = label.after(ms,callback)\r\n    def fechar(event):\r\n        if event.widget is label and timer is not None:\r\n            label.after_cancel(timer)\r\n    label.bind(\"<Destroy>\",fechar,add=\"+\")\r\n    def numero(v):\r\n        if not isinstance(v,str) or not re.fullmatch(r\"\\d{1,4}\\.\\d{1,4}\\.\\d{1,4}\",v):\r\n            raise ValueError()\r\n        return tuple(map(int,v.split(\".\")))\r\n    def verificar():\r\n        def ler():\r\n            avisos = []\r\n            for recurso,chave,nome,local in ((\"central-master/versao.json\",\"version\",\"Central\",\"1.1.4\"),\r\n                                            (\"home-server-tv/legendas/versao.json\",\"versao\",\"TV\",\"1.0.2\")):\r\n                try:\r\n                    with urlopen(Request(canal+recurso,headers={\"Cache-Control\":\"no-cache\"}),timeout=6) as r:\r\n                        v = json.loads(r.read(500001))[chave]\r\n                    nova = numero(v) > numero(local)\r\n                    avisos.append((\"Nova versão da \"+nome+\": \"+v) if nova else nome+\" no GitHub: \"+v)\r\n                except (OSError,ValueError,KeyError,TypeError):\r\n                    avisos.append(nome+\": consulta indisponível\")\r\n            entregas.put(\"   ·   \".join(avisos))\r\n        threading.Thread(target=ler,daemon=True).start()\r\n        agendar(250,receber)\r\n    def receber():\r\n        try: mensagem = entregas.get_nowait()\r\n        except queue.Empty:\r\n            agendar(250,receber)\r\n            return\r\n        label.config(text=mensagem,fg=\"#82e3c1\" if \"Nova versão\" in mensagem else \"#b1c3ce\")\r\n        agendar(15*60000,verificar)\r\n    agendar(100,verificar)\r\n\r\n\r\ndef abrir_controle_local(pai=None):\r\n    import tkinter as tk\r\n    from tkinter import messagebox\r\n    nome = \"janela_tv.py\"\r\n    opcoes = [Path(sys.argv[0]).resolve().with_name(nome)]\r\n    projetos = Path.home() / \"Documents\" / \"Codex\"\r\n    opcoes.extend(projetos.glob(\"*/*/work/madrugada/\" + nome))\r\n    for arquivo in opcoes:\r\n        try:\r\n            dados = arquivo.read_bytes()\r\n        except OSError:\r\n            continue\r\n        if hashlib.sha256(dados).hexdigest() == \"387cd11bdfdbe87570edff3d2a9fba24e7d14982287a450880c6f1d49536102c\":\r\n            modulo = runpy.run_path(str(arquivo))\r\n            if pai is not None:\r\n                janela = modulo[\"abrir_janela\"](pai)\r\n                acompanhar_versoes(janela)\r\n                return janela\r\n            janela = tk.Tk()\r\n            modulo[\"ControleTV\"](janela)\r\n            acompanhar_versoes(janela)\r\n            janela.mainloop()\r\n            return janela\r\n    messagebox.showerror(\"Home Server TV\",\"A interface local da TV não foi encontrada. Abra o atalho no Dell da Central Master.\",parent=pai)\r\n"
           ],
           [
             3,
@@ -69,7 +99,22 @@
           [
             130,
             131,
-            "PANEL_VERSION = \"1.1.3\"\r\n"
+            "PANEL_VERSION = \"1.1.4\"\r\n"
+          ],
+          [
+            1275,
+            1276,
+            "                    (\"Mac automático · até terminar\", self.launch_subtitle_mac_until_done),\r\n"
+          ],
+          [
+            1858,
+            1858,
+            "        from ipaddress import ip_address\r\n        usuario, host_local = command[-2].rsplit(\"@\", 1)\r\n        host_ativo = str(ip_address(self.server_ip))\r\n        if host_local != host_ativo:\r\n            command[1:1] = [\"-o\", \"HostKeyAlias=\" + host_local]\r\n            command[-2] = usuario + \"@\" + host_ativo\r\n"
+          ],
+          [
+            1888,
+            1889,
+            "            if applied and selection == \"mac-ate-terminar\":\r\n                self.launch_subtitle_live()\r\n            elif applied:\r\n"
           ],
           [
             2005,
@@ -80,6 +125,95 @@
             2008,
             2035,
             "        self._controle_tv = abrir_controle_local(self)\r\n"
+          ]
+        ],
+        "7b936942612492813949c7e5894d3aa7febfb3e22126b83d9a460942386a62ac": [
+          [
+            7,
+            7,
+            "def acompanhar_versoes(janela):\r\n    import json\r\n    import queue\r\n    import re\r\n    import threading\r\n    import tkinter as tk\r\n    from urllib.request import Request, urlopen\r\n    entregas = queue.Queue()\r\n    canal = \"https://raw.githubusercontent.com/brunoserra123/CENTRAL-CINEMA-E-LINKS-/main/\"\r\n    label = tk.Label(janela, text=\"Consultando versões no GitHub…\", bg=\"#101923\", fg=\"#b1c3ce\", font=(\"Segoe UI\",9))\r\n    label.pack(anchor=\"w\",padx=24,pady=(0,12))\r\n    timer = None\r\n    def agendar(ms,callback):\r\n        nonlocal timer\r\n        timer = label.after(ms,callback)\r\n    def fechar(event):\r\n        if event.widget is label and timer is not None:\r\n            label.after_cancel(timer)\r\n    label.bind(\"<Destroy>\",fechar,add=\"+\")\r\n    def numero(v):\r\n        if not isinstance(v,str) or not re.fullmatch(r\"\\d{1,4}\\.\\d{1,4}\\.\\d{1,4}\",v):\r\n            raise ValueError()\r\n        return tuple(map(int,v.split(\".\")))\r\n    def verificar():\r\n        def ler():\r\n            avisos = []\r\n            for recurso,chave,nome,local in ((\"central-master/versao.json\",\"version\",\"Central\",\"1.1.4\"),\r\n                                            (\"home-server-tv/legendas/versao.json\",\"versao\",\"TV\",\"1.0.2\")):\r\n                try:\r\n                    with urlopen(Request(canal+recurso,headers={\"Cache-Control\":\"no-cache\"}),timeout=6) as r:\r\n                        v = json.loads(r.read(500001))[chave]\r\n                    nova = numero(v) > numero(local)\r\n                    avisos.append((\"Nova versão da \"+nome+\": \"+v) if nova else nome+\" no GitHub: \"+v)\r\n                except (OSError,ValueError,KeyError,TypeError):\r\n                    avisos.append(nome+\": consulta indisponível\")\r\n            entregas.put(\"   ·   \".join(avisos))\r\n        threading.Thread(target=ler,daemon=True).start()\r\n        agendar(250,receber)\r\n    def receber():\r\n        try: mensagem = entregas.get_nowait()\r\n        except queue.Empty:\r\n            agendar(250,receber)\r\n            return\r\n        label.config(text=mensagem,fg=\"#82e3c1\" if \"Nova versão\" in mensagem else \"#b1c3ce\")\r\n        agendar(15*60000,verificar)\r\n    agendar(100,verificar)\r\n\r\n\r\n"
+          ],
+          [
+            8,
+            8,
+            "    import tkinter as tk\r\n"
+          ],
+          [
+            19,
+            20,
+            "            modulo = runpy.run_path(str(arquivo))\r\n            if pai is not None:\r\n                janela = modulo[\"abrir_janela\"](pai)\r\n                acompanhar_versoes(janela)\r\n                return janela\r\n            janela = tk.Tk()\r\n            modulo[\"ControleTV\"](janela)\r\n            acompanhar_versoes(janela)\r\n            janela.mainloop()\r\n            return janela\r\n"
+          ],
+          [
+            123,
+            124,
+            "PANEL_VERSION = \"1.1.4\"\r\n"
+          ],
+          [
+            1268,
+            1269,
+            "                    (\"Mac automático · até terminar\", self.launch_subtitle_mac_until_done),\r\n"
+          ],
+          [
+            1851,
+            1851,
+            "        from ipaddress import ip_address\r\n        usuario, host_local = command[-2].rsplit(\"@\", 1)\r\n        host_ativo = str(ip_address(self.server_ip))\r\n        if host_local != host_ativo:\r\n            command[1:1] = [\"-o\", \"HostKeyAlias=\" + host_local]\r\n            command[-2] = usuario + \"@\" + host_ativo\r\n"
+          ],
+          [
+            1881,
+            1882,
+            "            if applied and selection == \"mac-ate-terminar\":\r\n                self.launch_subtitle_live()\r\n            elif applied:\r\n"
+          ]
+        ]
+      }
+    },
+    "painel_status_correcao_legendas.py": {
+      "sha256": "7b3454fbd5bcd3ac1693f8bf0792e4443034372a731065ce9009d2bf683ed926",
+      "bases": {
+        "65eb6accb082462e85dc417a58887ce93d859dc0a0e1d22818cefecd5eec25db": [
+          [
+            275,
+            276,
+            "        p = worker.get(\"percent\")\n        return p if type(p) is int and 0 <= p < 100 else None\n"
+          ],
+          [
+            279,
+            279,
+            "\n\ndef remaining_minutes(observations, host, title, worker, percent, checked):\n    from math import ceil, isfinite\n    if worker.get(\"state\") != \"active\" or str(worker.get(\"title\") or \"\").casefold() != title.casefold():\n        observations.pop(host,None)\n        return None\n    remaining = worker.get(\"remaining_seconds\")\n    if type(remaining) in (int,float) and isfinite(remaining) and remaining > 0:\n        return max(1, ceil(remaining / 60))\n    if percent is None:\n        observations.pop(host,None)\n        return None\n    first, previous, at, changed, seen, name = observations.get(host,(percent,percent,checked,checked,checked,title))\n    if name != title or percent < previous or checked < seen or checked-seen > 90:\n        first, at, changed = percent, checked, checked\n    elif percent > previous:\n        changed = checked\n    observations[host] = (first,percent,at,changed,checked,title)\n    if percent-first < 2 or changed-at < 8 or checked-changed > 30 or percent >= 99:\n        return None\n    return max(1, ceil((changed-at)*(100-percent)/(percent-first)/60))\n"
+          ],
+          [
+            304,
+            304,
+            "        workers[host][\"percent\"] = row.get(\"percent\")\n"
+          ],
+          [
+            333,
+            333,
+            "        self.estimates = {}\n"
+          ],
+          [
+            381,
+            381,
+            "                self.estimates.pop(host,None)\n"
+          ],
+          [
+            394,
+            395,
+            "                                  name + \" · capa indisponível\" if unavailable else name))\n"
+          ],
+          [
+            397,
+            397,
+            "            eta = remaining_minutes(self.estimates, host, name, worker, percent, checked)\n            estimate = f\"cerca de {eta} min restantes\" if eta is not None else \"calculando previsão\"\n"
+          ],
+          [
+            401,
+            402,
+            "                desc.configure(text=\"● Alinhando · \" + estimate, fg=\"#82E1C7\")\n"
+          ],
+          [
+            406,
+            407,
+            "                desc.configure(text=f\"● Alinhando · {percent}% · {estimate}\", fg=\"#82E1C7\")\n"
           ]
         ]
       }
